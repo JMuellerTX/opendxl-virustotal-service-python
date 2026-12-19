@@ -25,6 +25,9 @@ class VirusTotalApiRequestCallback(RequestCallback):
     #: The domain request parameter
     PARAM_DOMAIN = "domain"
 
+    #: Default HTTP request timeout in seconds
+    DEFAULT_TIMEOUT = 30
+
     def __init__(self, app, is_get, required_params):
         """
         Constructor parameters:
@@ -96,10 +99,12 @@ class VirusTotalApiRequestCallback(RequestCallback):
             # Invoke VirusTotal API
             if self._is_get:
                 vtapi_response = requests.get(api_url, params=params,
-                                              headers=self._headers)
+                                              headers=self._headers,
+                                              timeout=self.DEFAULT_TIMEOUT)
             else:
                 vtapi_response = requests.post(api_url, params=params,
-                                               headers=self._headers)
+                                               headers=self._headers,
+                                               timeout=self.DEFAULT_TIMEOUT)
 
             # Check HTTP response code
             status_code = vtapi_response.status_code

@@ -305,3 +305,41 @@ class TestVtRequestCallback(BaseClientTest):
             self.assertEqual(res.message_type, Response.MESSAGE_TYPE_ERROR)
             self.assertIn("JSON object", res.error_message)
 
+    def test_http_timeout_and_apikey_redaction_offline(self):
+        from mock import MagicMock, patch
+
+        app = MagicMock()
+        app.VTAPI_URL_FORMAT = "https://www.virustotal.com/vtapi/v2{0}"
+        app.SERVICE_TYPE_LENGTH = len(VirusTotalApiService.SERVICE_TYPE)
+        app.api_key = SAMPLE_API_KEY
+
+        req = Request(VirusTotalApiService.REQ_TOPIC_DOMAIN_REPORT)
+        MessageUtils.dict_to_json_payload(req, {"domain": "example.com"})
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {"response_code": 1}
+
+        cb_get = VirusTotalApiRequestCallback(
+            app, True, [VirusTotalApiRequestCallback.PARAM_DOMAIN])
+        with patch("dxlvtapiservice.requesthandlers.requests.get",
+                   return_value=mock_resp) as mock_get:
+            cb_get.on_request(req)
+            self.assertEqual(
+                VirusTotalApiRequestCallback.DEFAULT_TIMEOUT,
+                mock_get.call_args.kwargs.get("timeout"))
+
+        cb_post = VirusTotalApiRequestCallback(
+            app, False, [VirusTotalApiRequestCallback.PARAM_DOMAIN])
+        with patch("dxlvtapiservice.requesthandlers.requests.post",
+                   side_effect=RuntimeError("boom " + SAMPLE_API_KEY)) as mock_post:
+            cb_post.on_request(req)
+            self.assertEqual(
+                VirusTotalApiRequestCallback.DEFAULT_TIMEOUT,
+                mock_post.call_args.kwargs.get("timeout"))
+            err_res = app.client.send_response.call_args[0][0]
+            self.assertEqual(Response.MESSAGE_TYPE_ERROR, err_res.message_type)
+            err_text = MessageUtils.decode(err_res.error_message)
+            self.assertNotIn(SAMPLE_API_KEY, err_text)
+            self.assertIn("--api-key--", err_text)
+
